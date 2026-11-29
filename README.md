@@ -267,6 +267,9 @@ v1.0.0 keeps `schemaVersion: 1` and changes three fields under `credits`:
 `credits.margin` still holds what the guest's own count charges, `mul` × busy cores + `add`, and
 `credits.law.floor` is now 0.1.
 
+v1.1.0 keeps `schemaVersion: 1` and removes `credits.minutesAtFull`. `credits.rate` is no longer
+positive while the bank is full.
+
 ## Choose a fallback quota
 
 The default `fallback_cpu_percent` is `20`, meaning **0.2 of one vCPU**, not 20% of the whole VPS.
