@@ -1,5 +1,57 @@
 # Changelog
 
+## v1.1.0
+
+Fixes from four days of v1.0.0 on two KVM 8 boxes. Neither box entered a credit limit or was
+throttled. What the logs and saved state showed was CPU the box didn't get, figures that status and
+the report got wrong, and waits that didn't match what the daemon does.
+
+- Give `user.slice` every vCPU when the bank allows it. `allowedCores()` cut the allowance to the
+  plan's vCPUs before the cores busy outside the slice came off, so any work outside the slice, even
+  0.004 cores, cost the slice a 10-point step. Two boxes sat at 780% to 790% for days with a full
+  bank, and one made 204 `governor-cap` calls in four days moving between 770% and 790%.
+  `sliceCeiling()` now makes that cut, after the outside work comes off. The deadband case for a
+  full allowance went with it. On plans with 4 or more vCPUs a single 10-point rise below every vCPU
+  is still skipped, and tightening never is. The studies gain up to 0.33 core-hours each, with the
+  same credit limits.
+- Publish `credits.rate` as 0 while the bank is full. A full bank earns nothing, but status said it
+  earned 4.3 credits a second and the report gave a "Fill bank" time of about 0 minutes. Status now
+  shows `Earning 0.0` and the report `Bank trend  Flat`. Spending above the baseline still shows as
+  a negative rate.
+- Round each plan's capacity to whole core-seconds. With some `baseline_share` values, such as 0.7
+  on KVM 8, floating-point noise put the capacity just above a full bank, which then showed as
+  earning.
+- Say in the journal what each test decided. `limit test:` lines end with `passed` or `failed`.
+  Every burner test logs a `burner test:` line with the burners, the cores they got, the steal and
+  the verdict, or why it has no result. The start line names the version, as in
+  `governor up: 1.1.0, KVM 8, baseline 4.8 vCPU, ...`, and the `estimate:` line rounds the margin's
+  addition to four decimals.
+- Run the burners for 32 seconds instead of 35. The measurement ends 30 seconds in, so they now stop
+  2 seconds after it instead of 5. A burner test whose measurement runs past its burners now reports
+  no result. Exit code 124 only said that `timeout` had stopped them, and timers that fire late
+  could stop them inside the measurement, which then counted too few cores.
+- Wait 87 seconds for fresh state in broker setup, instead of 55. A daemon's first pass can hold a
+  probe and a burner test, 72 seconds, and setup could roll back a healthy install. The README's
+  restart check waits 90 seconds for the same reason.
+- Keep the summary lines in `top` snapshots: the load, the task counts, the `%Cpu(s)` line that
+  shows steal, and memory. Snapshots held only the process table.
+- Say "in the last 3 hours" after the CPU difference in `governor status` and `governor report`. The
+  comparison never covered more.
+
+Upgrade by running the installer again. The broker is unchanged, so
+`/usr/local/libexec/governor-hostinger.py` needs no update. Configuration and `persist.json` carry
+over as they are.
+
+- `tick_seconds` above 120 is refused. Between two writes the public state can be `tick_seconds` +
+  150 seconds old, and above about 150 seconds `governor status` could call a healthy daemon "not
+  running" and exit 3. The installer checks the configuration before it stops the running daemon, so
+  an upgrade with a larger value stops there and the old daemon keeps running. Set 120 or less, then
+  upgrade.
+- `credits.minutesAtFull` is gone from public state and `governor status --json`. It divided the
+  balance by the vCPUs above the baseline, which leaves out the margin and the reserve: it said 180
+  minutes where status said 141. `schemaVersion` stays 1.
+- Upgrade outside a limit if you can, as for v1.0.0.
+
 ## v1.0.0
 
 v0.3.3 was not released. PR #23 was merged to `main` without a tag. Its limit-detection, reporting

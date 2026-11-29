@@ -38,7 +38,7 @@ import {
   vm,
 } from "./hostinger.ts";
 
-export const VERSION = "1.0.0";
+export const VERSION = "1.1.0";
 const STALE_MS = 5 * 60_000;
 class UnsupportedStateSchema extends Error {
   constructor() {
