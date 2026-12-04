@@ -82,7 +82,8 @@ export function shares(
   );
 }
 
-// The processes behind a hot or stolen moment, appended to one file a day, kept a week.
+// The summary (load, %Cpu(s) with steal, memory) and the processes behind a hot or stolen moment,
+// appended to one file a day, kept a week.
 export async function topSnapshot(dir: string, at: number) {
   const out = await new Deno.Command("top", {
     args: ["-b", "-c", "-n", "2", "-d", "1", "-o", "%CPU", "-w", "220"],
