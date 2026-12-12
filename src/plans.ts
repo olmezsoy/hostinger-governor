@@ -1,8 +1,11 @@
 // Hostinger's CPU credit rules per VPS plan, from its support article "How CPU credits work on
-// Hostinger VPS" (revised 2026-10-09). Every plan earns its baseline in core-seconds each second,
-// spends what it uses, holds at most 10,800 x (vCPUs - baseline) (three hours at 100%), and at zero is
-// limited to a share of the plan until the balance is back at 20%; while demand still presses on that
-// limit in a third of scheduling periods, nothing is earned.
+// Hostinger VPS" as last published, on 2026-12-10. Since then the article's address redirects to a
+// page that states no numbers, so nothing public confirms these any more. Every plan earns its
+// baseline in core-seconds each second, spends what it uses, holds at most
+// 10,800 x (vCPUs - baseline) (three hours at 100%), and at zero is limited to a share of the plan
+// until the balance is back at 20%; while demand still presses on that limit, nothing is earned.
+// The last revision adds that a limit pressed on for a long time becomes stricter, without saying
+// by how much: `limit` is the plan's own.
 export type Plan = {
   name: string;
   vcpus: number;
@@ -40,7 +43,9 @@ export function plan(vcpus: number, name = `KVM ${vcpus}`, baselineShare = BASEL
 }
 
 // While limited, a period in which demand is throttled in this share of scheduling periods or more
-// earns nothing. The guest cannot observe it; the simulator models it and the rules watch checks it.
+// earns nothing. The guest cannot observe it; the simulator models it. The figure is from the
+// 2026-10-09 revision. The last one gives none, so the rules watch checks it only against an
+// article that states one.
 export const EARNING_PAUSE_SHARE = 0.33;
 
 // Readings before this ran under the previous rules (a 30% baseline on KVM 8), so replays start here.

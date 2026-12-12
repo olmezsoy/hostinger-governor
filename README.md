@@ -427,10 +427,11 @@ installed to produce resource reports.
 
 ## Baseline verification
 
-The directly fetched Hostinger article states a 60% baseline and matching capacities, but still
-contains a 30% formula. Search-index copies have also shown different per-plan tables. The default
-follows the directly fetched main table; it has not been confirmed against your VPS's billing. Ask
-support to confirm your plan's rules. Under a truly idle workload, the published model predicts
+Hostinger's article, as last published on 2026-12-10, stated a 60% baseline and matching capacities.
+Since then its address redirects to a page that gives no numbers (see
+[Rule changes](#rule-changes)). Search-index copies have also shown different per-plan tables. The
+default follows the last published main table; it has not been confirmed against your VPS's billing.
+Ask support to confirm your plan's rules. Under a truly idle workload, the published model predicts
 recovery in 24 minutes at 60%, or 84 minutes at 30%. Each completed episode logs a
 `recovery observation` with elapsed time, the configured idle minimum, a recovery prediction based
 on observed charged CPU and conservative earning pauses, the baseline share, and whether a lift test
@@ -465,34 +466,43 @@ timestamp when one is available.
 of the article text, the numbers the code depends on, and the sentences they come from. It does not
 copy the article.
 
-The `Rules watch` workflow fetches the article every four hours. When the text differs from the
-record, it opens an issue labelled `hostinger-rules` with the reviewed and live numbers, numbers it
-can no longer find, contradictions inside the article, the new or changed lines, and whether the
-code still agrees. Each version is reported once: a version counts as reported only when its exact
-marker appears in an issue or comment from the workflow or someone with verified write access, so an
-outside comment cannot silence an alert. Closing an issue without accepting it silences that
-version. The page is read in one step without the GitHub token, and the issue is written in another
-that never sees the page. Until a record exists, the first run opens an issue showing what the
-watcher reads from the live page.
+Since 2026-12-10 the article's address redirects to a page about the CPU use limit that states no
+numbers. The record above is the article as last published that day, and nothing public confirms its
+numbers any more. `rules/hostinger-cpu-limit.json` is a fingerprint of the new page's text. The
+watcher reads whichever of the two pages the address serves. If the article comes back, its numbers
+are checked against the code again.
 
-To accept a version, update `src/plans.ts` if the rules changed, then record the article and commit:
+The `Rules watch` workflow fetches the page every four hours. When the text differs from its record,
+it opens an issue labelled `hostinger-rules`. For the limit page the issue quotes the new or changed
+lines. For the article it also gives the reviewed and live numbers, numbers it can no longer find,
+contradictions inside the article, and whether the code still agrees. Each version is reported once:
+a version counts as reported only when its exact marker appears in an issue or comment from the
+workflow or someone with verified write access, so an outside comment cannot silence an alert.
+Closing an issue without accepting it silences that version. The page is read in one step without
+the GitHub token, and the issue is written in another that never sees the page. Until a record
+exists, the first run opens an issue showing what the watcher reads from the live page.
+
+To accept a version, update `src/plans.ts` if the rules changed, then record the page and commit:
 
 ```sh
 deno task rules:accept
 git diff rules/
 ```
 
-`rules:accept` refuses a record missing any essential number (baseline, capacity formula, lift and
-earning-pause thresholds, and the table row and limit for each plan) or one the code disagrees with.
+For the article, `rules:accept` refuses a record missing any essential number (baseline, capacity
+formula, lift threshold, and the table row and limit for each plan) or one the code disagrees with.
 `deno task check` enforces the same on the committed record. It covers the plan parameters in
-`src/plans.ts` and `EARNING_PAUSE_SHARE`, which the simulator models; the rest of the article,
-including the leftover 0.30 earning formula and the FAQ's 20% limit, is reported for review but not
-enforced. `deno task rules:check` compares without writing.
+`src/plans.ts`. It covers `EARNING_PAUSE_SHARE`, which the simulator models, only when the article
+gives that figure: the last revision says that pressing on the limit pauses earning, without a
+threshold. The rest of the article is reported for review but not enforced. The limit page has no
+numbers to check, so `rules:accept` records it as it is. `deno task rules:check` compares without
+writing.
 
-The daemon never reads the article. A help-center page is not a billing API: it contradicts itself
-today, it can lag or lead real billing changes, and a governor that obeyed it would let anyone who
-can edit or spoof that page decide how hard your VPS runs. Rule changes reach the governor as
-reviewed releases; recovery observations are supporting evidence, not a trigger.
+The daemon never reads the article. A help-center page is not a billing API: it has contradicted
+itself, it can lag or lead real billing changes, it can be replaced by a page with no numbers, and a
+governor that obeyed it would let anyone who can edit or spoof that page decide how hard your VPS
+runs. Rule changes reach the governor as reviewed releases; recovery observations are supporting
+evidence, not a trigger.
 
 GitHub can delay or skip scheduled runs, and disables schedules in public repositories after 60 days
 without activity. To hear about a watcher that stopped, create a check with a dead man's switch such
@@ -618,8 +628,11 @@ two minutes in sequence.
   to 1.2 cores, they are unvalidated.
 - Readings lag by 30 to 100 minutes. A jump in Hostinger's meter inside that window is invisible
   until a reading settles, and can cost a limit first.
-- Hostinger may change its rules. They live in `src/plans.ts`; check that article when it announces
-  changes.
+- Hostinger may change its rules, and no longer publishes their numbers. They live in `src/plans.ts`
+  as last published on 2026-12-10. That last revision says a limit that work keeps pressing on for a
+  long time becomes stricter, which the governor and its simulations do not model. The page that
+  replaced the article says a limit lifts once demand stays well below it for a while; the governor
+  still assumes the lift at 20% of capacity.
 
 Built for my own servers and shared as is. Issues and PRs are welcome but not promised a reply. MIT
 license.

@@ -3,8 +3,13 @@
 // code depends on, and the sentences they came from. It never stores the article itself. The daemon
 // never reads the article: rule changes reach the governor through reviewed releases.
 //
-//   deno task rules:check                     compare the live article with the record
-//   deno task rules:accept                    record the live article as reviewed (complete only)
+// Since 2026-12-10 the article's address redirects to a page about the CPU use limit that states no
+// numbers. The watcher fingerprints that page too (rules/hostinger-cpu-limit.json) and reports when
+// its text changes. The credit record stays as the last version that had numbers, and is compared
+// again if the article comes back.
+//
+//   deno task rules:check                     compare the live page with its record
+//   deno task rules:accept                    record the live page as reviewed (complete only)
 //   ... check --report <dir>                  write title.txt, body.md and fingerprint.txt
 //   ... publish --report <dir>                open or update the GitHub issue for that report
 //   ... check|accept --html <file>            read a saved copy of the page (needs --allow-read)
@@ -14,6 +19,7 @@ import { githubApi, publish, type Report as IssueReport } from "./rules-issue.ts
 export const ARTICLE_URL =
   "https://www.hostinger.com/support/how-cpu-credits-work-on-hostinger-vps/";
 export const RECORD_PATH = "rules/hostinger-cpu-credits.json";
+export const LIMIT_RECORD_PATH = "rules/hostinger-cpu-limit.json";
 const USER_AGENT =
   "hostinger-governor-rules-watch (+https://github.com/olmezsoy/hostinger-governor)";
 // Plans whose numbers the article must state for a record to be complete.
@@ -36,21 +42,24 @@ export type Facts = {
   limitMentions: number[];
   // "reaches 20% of its maximum capacity"
   recoveryPct?: number;
-  // "throttled in 33% or more of CPU scheduling periods"
+  // "throttled in 33% or more of CPU scheduling periods". The 2026-12-10 revision dropped the
+  // figure, so it is compared when the article states it and is not required.
   pausePct?: number;
 };
 
-export type ArticleRecord = {
+// A fingerprint of a page's text: its hash and a short hash of each line, never the text.
+export type PageRecord = {
   url: string;
   recorded: string;
   modified?: string;
   sha256: string;
   lines: string[];
-  facts: Facts;
-  quotes: Record<string, string>;
 };
+export type ArticleRecord = PageRecord & { facts: Facts; quotes: Record<string, string> };
 
-export type Article = { text: string; modified?: string };
+// Which of the two pages the address served: the credit article, or the CPU use limit page.
+export type Kind = "credits" | "limit";
+export type Article = { text: string; modified?: string; kind: Kind };
 export type Report = IssueReport & { healthy: boolean };
 
 // A page the watcher cannot read. The category, not the message, identifies the failure, so one
@@ -101,13 +110,23 @@ const RELATIVE =
 const END =
   /<\/main\s*>|<h[1-6]\b[^<>]*>\s*Related articles\s*<\/h[1-6]\s*>|Did this article answer your question|Was this article helpful|<\/article>|<footer\b/i;
 
+const HEADING: Record<Kind, RegExp> = {
+  credits: /<h1\b[^>]*>(?:(?!<\/h1>)[\s\S])*?CPU credits/i,
+  limit: /<h1\b[^>]*>(?:(?!<\/h1>)[\s\S])*?CPU use limit/i,
+};
+// Words each page cannot be without.
+const WORDS: Record<Kind, string[]> = {
+  credits: ["baseline", "credit", "vcpu"],
+  limit: ["limit", "vcpu"],
+};
+
 const tidy = (line: string) =>
   line.replace(RELATIVE, " ").replace(/[\s\u200b]+/g, " ").replace(/\s*\|\s*/g, " | ").trim()
     .replace(/^\|\s*/, "").replace(/\s*\|$/, "").trim();
 
 // The article's text from its page: from the heading to the end of the article body, or to the
 // related links or feedback prompt on a page without one. One block per line, table cells joined
-// with " | ".
+// with " | ". The heading says which of the two pages it is.
 export function articleText(html: string): Article {
   const meta = (key: string) => {
     for (const tag of html.match(/<meta\b[^>]*>/gi) ?? []) {
@@ -128,8 +147,15 @@ export function articleText(html: string): Article {
     s = stripped;
   }
   s = s.replace(DROP, "\n");
-  const heading = s.search(/<h1\b[^>]*>(?:(?!<\/h1>)[\s\S])*?CPU credits/i);
-  if (heading < 0) throw new Unreadable("no-heading", "the page has no CPU credits heading");
+  let kind: Kind = "credits";
+  let heading = s.search(HEADING.credits);
+  if (heading < 0) {
+    kind = "limit";
+    heading = s.search(HEADING.limit);
+  }
+  if (heading < 0) {
+    throw new Unreadable("no-heading", "the page has no CPU credits or CPU use limit heading");
+  }
   s = s.slice(heading);
   const end = s.search(END);
   if (end > 0) s = s.slice(0, end);
@@ -145,12 +171,13 @@ export function articleText(html: string): Article {
   return {
     text,
     modified: meta("article:modified_time") ?? meta("og:updated_time"),
+    kind,
   };
 }
 
-export function validate(text: string) {
+export function validate(text: string, kind: Kind = "credits") {
   const lower = text.toLowerCase();
-  const missing = ["baseline", "credit", "vcpu"].filter((w) => !lower.includes(w));
+  const missing = WORDS[kind].filter((w) => !lower.includes(w));
   if (missing.length) {
     throw new Unreadable("not-article", `the article text has no ${missing.join(", ")}`);
   }
@@ -230,7 +257,6 @@ export function missingFacts(f: Facts): string[] {
   if (f.baselinePct === undefined) out.push("baseline");
   if (f.capacityFactor === undefined) out.push("capacity formula");
   if (f.recoveryPct === undefined) out.push("lift threshold");
-  if (f.pausePct === undefined) out.push("earning-pause threshold");
   for (const v of PLAN_SIZES) {
     if (!f.table[String(v)]) out.push(`table row for ${v} vCPU${v === 1 ? "" : "s"}`);
   }
@@ -290,7 +316,8 @@ export function contradictions(f: Facts): string[] {
 }
 
 // Where the code disagrees with the article's numbers: the plan parameters the governor uses, and
-// the earning-pause threshold the simulator models. Missing numbers are missingFacts' business.
+// the earning-pause threshold the simulator models, when the article gives one. Missing numbers are
+// missingFacts' business.
 export function planMismatches(
   f: Facts,
   planFor: (vcpus: number) => Plan = plan,
@@ -357,9 +384,8 @@ const hex = (b: ArrayBuffer) =>
 const sha256 = async (s: string) =>
   hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
 
-export async function record(article: Article, at = new Date()): Promise<ArticleRecord> {
-  validate(article.text);
-  const { facts, quotes } = extractFacts(article.text);
+export async function pageRecord(article: Article, at = new Date()): Promise<PageRecord> {
+  validate(article.text, article.kind);
   return {
     url: ARTICLE_URL,
     recorded: at.toISOString().slice(0, 10),
@@ -368,9 +394,11 @@ export async function record(article: Article, at = new Date()): Promise<Article
     lines: await Promise.all(
       article.text.split("\n").map(async (l) => (await sha256(l)).slice(0, 12)),
     ),
-    facts,
-    quotes,
   };
+}
+
+export async function record(article: Article, at = new Date()): Promise<ArticleRecord> {
+  return { ...await pageRecord(article, at), ...extractFacts(article.text) };
 }
 
 // Why a record cannot be accepted, or nothing when it can.
@@ -515,21 +543,7 @@ export function report(
   const contra = contradictions(live.facts);
   if (contra.length) parts.push(`**The live article contradicts itself:**\n${bullets(contra)}`);
   if (reviewed) {
-    const known = new Set(reviewed.lines);
-    const current = new Set(live.lines);
-    const lines = text.split("\n");
-    const fresh = lines.filter((_, i) => !known.has(live.lines[i]));
-    const gone = reviewed.lines.filter((l) => !current.has(l)).length;
-    const shown = fresh.slice(0, 15).map((l) =>
-      `> ${literal(l.length > 300 ? `${l.slice(0, 300)}\u2026` : l)}`
-    );
-    parts.push(
-      `**New or changed lines** (${fresh.length} new, ${gone} reviewed line${
-        gone === 1 ? "" : "s"
-      } gone or changed):\n\n${
-        shown.join("\n>\n") || "_none: lines were only removed or reordered_"
-      }${fresh.length > shown.length ? `\n\n_and ${fresh.length - shown.length} more_` : ""}`,
-    );
+    parts.push(changedLines(reviewed, live, text));
   } else {
     const quoted = Object.entries(live.quotes).map(([k, q]) => `- ${k}: \u201c${literal(q)}\u201d`);
     if (quoted.length) parts.push(`**Sentences the numbers come from:**\n${quoted.join("\n")}`);
@@ -548,6 +562,61 @@ export function report(
     `Fingerprint: ${fingerprint}`,
   );
   return { title, body: parts.join("\n\n"), fingerprint, healthy: !missing.length };
+}
+
+// The live page's lines that the reviewed record does not have, quoted from the page.
+function changedLines(reviewed: PageRecord, live: PageRecord, text: string): string {
+  const known = new Set(reviewed.lines);
+  const current = new Set(live.lines);
+  const fresh = text.split("\n").filter((_, i) => !known.has(live.lines[i]));
+  const gone = reviewed.lines.filter((l) => !current.has(l)).length;
+  const shown = fresh.slice(0, 15).map((l) =>
+    `> ${literal(l.length > 300 ? `${l.slice(0, 300)}\u2026` : l)}`
+  );
+  return `**New or changed lines** (${fresh.length} new, ${gone} reviewed line${
+    gone === 1 ? "" : "s"
+  } gone or changed):\n\n${shown.join("\n>\n") || "_none: lines were only removed or reordered_"}${
+    fresh.length > shown.length ? `\n\n_and ${fresh.length - shown.length} more_` : ""
+  }`;
+}
+
+// The issue to open when the CPU use limit page differs from its reviewed record, or nothing when
+// it matches. The page states no numbers, so there is nothing to compare the code with.
+export function pageReport(
+  reviewed: PageRecord | undefined,
+  live: PageRecord,
+  text: string,
+): Report | undefined {
+  if (reviewed?.sha256 === live.sha256) return;
+  const fingerprint = live.sha256.slice(0, 16);
+  const parts = [
+    `The address of the [CPU credit article](${ARTICLE_URL}) now serves \u201c${
+      literal(text.split("\n", 1)[0])
+    }\u201d, a page that states none of the numbers in \`src/plans.ts\`. ${
+      reviewed
+        ? `It no longer matches the reviewed record in \`${LIMIT_RECORD_PATH}\`.`
+        : "There is no reviewed record of it yet."
+    }`,
+  ];
+  if (reviewed) parts.push(changedLines(reviewed, live, text));
+  parts.push(
+    [
+      "**To accept this version**",
+      "1. Read the page. If it describes a rule the governor does not follow, change the code.",
+      "2. Run `deno task rules:accept`, review `git diff rules/`, and commit.",
+      "3. Close this issue. Closing it without accepting silences this version of the page.",
+    ].join("\n"),
+    `<details><summary>Record of the live version</summary>\n\n\`\`\`json\n${
+      JSON.stringify(live, null, 2)
+    }\n\`\`\`\n\n</details>`,
+    `Fingerprint: ${fingerprint}`,
+  );
+  return {
+    title: reviewed ? "Hostinger CPU limit page changed" : "Record the Hostinger CPU limit page",
+    body: parts.join("\n\n"),
+    fingerprint,
+    healthy: true,
+  };
 }
 
 // The issue to open when the watcher cannot read the article at all.
@@ -597,7 +666,9 @@ export async function fetchArticle(
   throw last;
 }
 
-export async function readRecord(path = RECORD_PATH): Promise<ArticleRecord | undefined> {
+export async function readRecord<T extends PageRecord = ArticleRecord>(
+  path = RECORD_PATH,
+): Promise<T | undefined> {
   try {
     return JSON.parse(await Deno.readTextFile(path));
   } catch (e) {
@@ -675,11 +746,14 @@ async function main(args: string[]) {
   const htmlFile = option("--html");
   if (reportDir && mode === "check") await prepareReport(reportDir);
   let article: Article;
-  let live: ArticleRecord;
+  // Only the credit article has numbers to check; the limit page is compared as text.
+  let credits: ArticleRecord | undefined;
+  let live: PageRecord;
   try {
     const html = htmlFile ? await Deno.readTextFile(htmlFile) : await fetchArticle();
     article = articleText(html);
-    live = await record(article);
+    credits = article.kind === "credits" ? await record(article) : undefined;
+    live = credits ?? await pageRecord(article);
   } catch (e) {
     // Network failures are transient and fail the run. A page that is not the article, or a
     // persistent HTTP refusal, becomes one issue per kind of failure.
@@ -695,31 +769,41 @@ async function main(args: string[]) {
     console.error(`could not read the article: ${e.message}`);
     return 1;
   }
-  const reviewed = await readRecord();
+  const path = credits ? RECORD_PATH : LIMIT_RECORD_PATH;
+  const what = credits ? "article" : "CPU use limit page";
+  const reviewed = await readRecord<PageRecord>(path);
   if (mode === "accept") {
-    const problems = acceptProblems(live);
-    for (const c of contradictions(live.facts)) console.log(`article contradiction: ${c}`);
-    if (problems.length) {
-      for (const p of problems) console.error(`not accepted: ${p}`);
-      console.error(
-        "Fix src/plans.ts if the rules changed, or tools/rules-watch.ts if it no longer reads the " +
-          "article, then run this again.",
-      );
-      return 1;
+    if (credits) {
+      const problems = acceptProblems(credits);
+      for (const c of contradictions(credits.facts)) console.log(`article contradiction: ${c}`);
+      if (problems.length) {
+        for (const p of problems) console.error(`not accepted: ${p}`);
+        console.error(
+          "Fix src/plans.ts if the rules changed, or tools/rules-watch.ts if it no longer reads " +
+            "the article, then run this again.",
+        );
+        return 1;
+      }
     }
     await Deno.mkdir("rules", { recursive: true });
-    await Deno.writeTextFile(RECORD_PATH, `${JSON.stringify(live, null, 2)}\n`);
+    await Deno.writeTextFile(path, `${JSON.stringify(live, null, 2)}\n`);
     console.log(
       reviewed?.sha256 === live.sha256
-        ? `${RECORD_PATH} already matches the live article.`
-        : `Recorded the live article in ${RECORD_PATH}. Review it with git diff before committing.`,
+        ? `${path} already matches the live ${what}.`
+        : `Recorded the live ${what} in ${path}. Review it with git diff before committing.`,
     );
     return 0;
   }
-  const r = report(reviewed, live, article.text);
+  const r = credits
+    ? report(reviewed as ArticleRecord | undefined, credits, article.text)
+    : pageReport(reviewed, live, article.text);
   if (!r) {
     if (reportDir) await writeHealth(reportDir, true);
-    console.log("The live article matches the reviewed record.");
+    console.log(
+      credits
+        ? "The live article matches the reviewed record."
+        : "The live CPU use limit page matches the reviewed record. It states no numbers to check.",
+    );
     return 0;
   }
   console.log(r.title);

@@ -76,7 +76,8 @@ CI runs two more gates apart from `deno task check`:
 ## Hostinger rule changes
 
 The `Rules watch` workflow opens an issue labelled `hostinger-rules` when Hostinger's CPU credit
-article changes. To accept a new version:
+article changes, or the page its address has redirected to since 2026-12-10. To accept a new
+version:
 
 1. Update `src/plans.ts` if the rules changed.
 2. Run `deno task rules:accept` and review `git diff rules/`.
