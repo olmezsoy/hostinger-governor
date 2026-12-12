@@ -7,6 +7,8 @@ import {
   extractFacts,
   fetchArticle,
   missingFacts,
+  pageRecord,
+  pageReport,
   planMismatches,
   readRecord,
   record,
@@ -341,7 +343,6 @@ Deno.test("a record without the essential numbers cannot be accepted", async () 
     "baseline",
     "capacity formula",
     "lift threshold",
-    "earning-pause threshold",
     "table row for 1 vCPU",
     "table row for 2 vCPUs",
     "table row for 4 vCPUs",
@@ -352,7 +353,7 @@ Deno.test("a record without the essential numbers cannot be accepted", async () 
     "KVM 8 limit",
   ]);
   assertEquals(planMismatches(bare.facts), [], "nothing to compare is not agreement");
-  assertEquals(acceptProblems(bare).length, 12);
+  assertEquals(acceptProblems(bare).length, 11);
 });
 
 Deno.test("a reworded article the extractor no longer reads is reported, not passed", async () => {
@@ -375,6 +376,8 @@ Deno.test("the guard covers the earning-pause threshold as well as plan paramete
     "Earning pause: article 50% of periods throttled, src/plans.ts 33%.",
   ]);
   assertEquals(acceptProblems({ ...rec, facts: paused }).length, 1);
+  // The 2026-12-10 revision gives no figure: nothing to compare, and the record is still complete.
+  assertEquals(acceptProblems({ ...rec, facts: { ...rec.facts, pausePct: undefined } }), []);
 });
 
 Deno.test("heartbeat health distinguishes a readable article from a handled failure", async () => {
@@ -390,10 +393,57 @@ Deno.test("heartbeat health distinguishes a readable article from a handled fail
 
 Deno.test("unchanged article text cannot hide an extractor that lost an essential field", async () => {
   const { article, rec } = await live();
-  const incomplete = { ...rec, facts: { ...rec.facts, pausePct: undefined } };
+  const incomplete = { ...rec, facts: { ...rec.facts, recoveryPct: undefined } };
   const r = report(rec, incomplete, article.text);
   assert(r, "a matching hash hid missing facts");
-  assert(r.body.includes("earning-pause threshold"));
+  assert(r.body.includes("lift threshold"));
+});
+
+// A stand-in for the page the article's address has redirected to since 2026-12-10: its heading and
+// structure, with filler text that states no numbers.
+const limitPage = (extra = "") =>
+  `<!doctype html><html lang="en"><head>
+<title>What is the CPU use limit for VPS at Hostinger</title>
+<meta property="article:modified_time" content="2026-12-10T14:43:32+00:00" />
+</head><body>
+<header class="site"><nav><a href="/pricing">Pricing</a></nav></header>
+<main><article>
+<h1 class="single-article__title">What is the CPU use limit for VPS at Hostinger</h1>
+<p class="meta">Updated 2 days ago</p>
+<main class="single-article__content">
+<p>${"Filler about a VPS that keeps every vCPU and is limited for a while. ".repeat(20)}</p>
+${extra}
+</main>
+${FURNITURE}
+<div class="single-article__feedback">
+<h2>Did this article answer your question?</h2><button>Yes</button><button>No</button></div>
+</article></main>
+<footer>The baseline is 10% on every plan.</footer>
+</body></html>`;
+
+Deno.test("the CPU use limit page is watched as text, with no numbers to check", async () => {
+  assertEquals(articleText(page()).kind, "credits");
+  const article = articleText(limitPage());
+  assertEquals(article.kind, "limit");
+  assert(article.text.endsWith("limited for a while."), article.text);
+  const rec = await pageRecord(article);
+  assert(!("facts" in rec));
+  assertEquals(pageReport(rec, rec, article.text), undefined);
+  const first = pageReport(undefined, rec, article.text)!;
+  assertEquals(first.title, "Record the Hostinger CPU limit page");
+  assert(first.body.includes("\u201cWhat is the CPU use limit for VPS at Hostinger\u201d"));
+  assert(!first.body.includes("Filler"), "copied page prose into the issue");
+  const edited = articleText(limitPage("<p>The limit becomes stricter &lt;b&gt;.</p>"));
+  const live = await pageRecord(edited);
+  const r = pageReport(rec, live, edited.text)!;
+  assertEquals(r.title, "Hostinger CPU limit page changed");
+  assert(r.body.includes("> The limit becomes stricter &lt;b&gt;."), r.body);
+  assert(r.body.includes("(1 new, 0 reviewed lines gone or changed)"), r.body);
+  assert(r.body.endsWith(`Fingerprint: ${live.sha256.slice(0, 16)}`));
+  assertEquals(r.healthy, true);
+  // The heading alone does not make a page the limit page.
+  const tiny = articleText("<h1>CPU use limit</h1><p>limit vCPU</p>");
+  await assertRejects(() => pageRecord(tiny), Unreadable);
 });
 
 const reviewed: ArticleRecord | undefined = await readRecord();

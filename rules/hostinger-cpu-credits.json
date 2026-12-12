@@ -1,8 +1,8 @@
 {
   "url": "https://www.hostinger.com/support/how-cpu-credits-work-on-hostinger-vps/",
-  "recorded": "2026-10-10",
-  "modified": "2026-10-09T14:26:10+00:00",
-  "sha256": "19cce3a2bae52cf823156abcd8c5047e8b3c71500d0299c5628b868b3cb896db",
+  "recorded": "2026-12-11",
+  "modified": "2026-12-10T14:33:17+00:00",
+  "sha256": "f100f8ef6918e65cc180472d7f6b4b8e0e2ec2cd35a3c9186aa2c72d51df1bba",
   "lines": [
     "f77625798b06",
     "9458c720d9e2",
@@ -33,7 +33,7 @@
     "04327d4ba808",
     "3e922f4540cb",
     "cad0aacee3f1",
-    "4a517caadc23",
+    "94e5379a153e",
     "710a98d35608",
     "f67aa6565c33",
     "14ad0cd9712d",
@@ -59,9 +59,10 @@
     "51cf6144a80e",
     "b96ae0478d33",
     "82e44e72a040",
+    "0e8b721bc5ac",
     "82fb06231d46",
     "1ca3cec26f22",
-    "eec973a09293",
+    "2970befd6ff4",
     "d5b98fbe43ed",
     "c4c4e7a122e5",
     "8fc6c0ba50fc",
@@ -84,13 +85,12 @@
     "c0e332d238ca",
     "b5be9d89d429",
     "7bfab6c61f77",
-    "86d8aeffd5d6",
-    "f9d64e0666e5",
+    "83950b48424d",
     "dbc468a14b60",
     "4b9f88975f08",
     "65a5eeaf1e4f",
-    "e21104d466d8",
-    "9c7ce849ad71",
+    "5e60911024f4",
+    "788abaabf2c8",
     "56c4033dc081",
     "8d1db766c931",
     "0fa71a264a89",
@@ -101,7 +101,7 @@
     "baselineMentions": [
       60
     ],
-    "formulaShare": 0.3,
+    "formulaShare": 0.6,
     "capacityFactor": 10800,
     "table": {
       "1": {
@@ -128,20 +128,16 @@
       "8": 30
     },
     "limitMentions": [
-      20,
       40
     ],
-    "recoveryPct": 20,
-    "pausePct": 33
+    "recoveryPct": 20
   },
   "quotes": {
     "baselinePct": "The baseline is 60% on every plan.",
-    "formulaShare": "baseline = vCPUs × 0.30",
+    "formulaShare": "baseline = vCPUs × 0.60",
     "capacityFactor": "Capacity | The maximum credit balance, calculated as 10,800 × (vCPUs − baseline), where the baseline is expressed in equivalent fully utilized vCPUs.",
     "recoveryPct": "The limit is removed only when the balance reaches 20% of its maximum capacity.",
-    "pausePct": "While limited, if the VPS is throttled in 33% or more of CPU scheduling periods, credit earning pauses.",
     "limit 40%": "When credits run out, available CPU capacity is reduced to your plan’s limit: 40% on KVM 1 and 30% on KVM 2, KVM 4 and KVM 8.",
-    "limitPct": "When credits run out, available CPU capacity is reduced to your plan’s limit: 40% on KVM 1 and 30% on KVM 2, KVM 4 and KVM 8.",
-    "limit 20%": "CPU credits are a burstable performance model tied to your own usage pattern, limiting you to 20% capacity only when your credit balance is empty."
+    "limitPct": "When credits run out, available CPU capacity is reduced to your plan’s limit: 40% on KVM 1 and 30% on KVM 2, KVM 4 and KVM 8."
   }
 }

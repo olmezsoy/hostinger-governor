@@ -16,6 +16,8 @@
 // [0.7, 1.3] x the second's demand. Assumptions worth remembering when reading the numbers:
 //   - by default the model freezes a growing bank while pressing, matching the supplied review;
 //     debitPaused scenarios instead subtract billed CPU while earning is suspended;
+//   - the 33% figure is from that revision; the last one (2026-12-10) gives none, and adds that a
+//     limit pressed on for a long time becomes stricter, which this model leaves out;
 //   - the 33% rule is applied per second; if Hostinger measures it over longer windows, short
 //     bursts against the limit (probes, lift tests) cost less than shown here;
 //   - the governor always assumes the documented 60% baseline; baselineTrue changes the host only;
