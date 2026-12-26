@@ -2,8 +2,8 @@
 
 ## Supported versions
 
-I fix security problems in the latest release only. To upgrade, run the installer again. It keeps
-your configuration and credit estimate.
+v1.1.0 is the last version. There will be no new release, also not for a security problem. If you
+run an older one, run the installer again. It keeps your configuration and credit estimate.
 
 ## Report a vulnerability
 
@@ -26,8 +26,8 @@ it in hPanel first. The governor can't revoke it for you.
 ## What to expect
 
 This is a one-person project shared as is, so I can't promise response times. When I confirm a
-problem, I fix it in a new release and publish a GitHub security advisory. The advisory credits you
-unless you ask me not to.
+problem, I publish a GitHub security advisory that says who is affected and what you can do about
+it. The advisory credits you unless you ask me not to.
 
 ## Scope
 

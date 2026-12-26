@@ -1,8 +1,8 @@
 # Contributing
 
-I built hostinger-governor for my own servers and share it as is. Issues and pull requests are
-welcome, but I can't promise a reply or a merge. Small changes with tests and a clear reason have
-the best chance.
+I built hostinger-governor for my own servers and share it as is. v1.1.0 is the last version, so I
+won't merge changes any more. If you need something else, fork it. This page helps you work on your
+own copy.
 
 By taking part, you agree to follow the [code of conduct](CODE_OF_CONDUCT.md).
 
