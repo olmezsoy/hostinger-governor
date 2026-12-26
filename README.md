@@ -5,6 +5,14 @@ balance. The governor estimates the balance from Hostinger's own CPU readings an
 so the bank does not run out. If Hostinger limits the VM anyway, the governor backs off until the
 limit lifts.
 
+> [!IMPORTANT]
+> **v1.1.0 is the last version.** I won't add features, fix bugs or publish releases here any more.
+> It still installs and runs as described below, and the license lets you change your own copy.
+>
+> It follows the rules that Hostinger published until 10 December 2026. Hostinger's page no longer
+> gives the numbers, so nobody can check from outside whether they still hold
+> ([Rule changes](#rule-changes)).
+
 ## Hostinger referral discount
 
 > [!TIP]
